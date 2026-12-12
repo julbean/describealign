@@ -911,8 +911,8 @@ def align(video_features, audio_desc_features, video_energy, audio_desc_energy):
     video_match = video_interp(y)
     return x, y, audio_match, video_match
   
-  audio_desc_max_energy = np.max(audio_desc_features_scaled[:,0])
-  video_max_energy = np.max(video_features_scaled[:,0])
+  video_energy_mean = np.mean(video_features_scaled[:,0])
+  video_energy_std = np.std(video_features_scaled[:,0])
   points = [[] for i in range(len(audio_desc_features_scaled))]
   seen_points = set()
   for cluster_index, (x, offset, slope) in enumerate(line_clusters):
@@ -937,9 +937,7 @@ def align(video_features, audio_desc_features, video_energy, audio_desc_energy):
     limits = get_x_limits(x, offset, slope)
     x, y, audio_match, video_match = get_audio_video_matches(limits, slope, offset)
     quals = np.sum(-.5 - np.log10(1e-4 + np.abs(audio_match - video_match)), axis=1)
-    quals *= np.clip(video_match[:,0] + 2.5 - video_max_energy, 0, 1)
-    quals += np.clip(audio_match[:,0] + 2.5 - audio_desc_max_energy, 0, 1) * .1
-    energy_diffs = audio_match[:,0] - video_match[:,0]
+    quals *= np.clip(((video_match[:,0] - video_energy_mean) / video_energy_std) + 2, 0, 1)
     for i, j, qual in zip(x.tolist(), y.tolist(), quals.tolist()):
       point = (i, int(j))
       if point not in seen_points:
@@ -998,7 +996,7 @@ def align(video_features, audio_desc_features, video_energy, audio_desc_energy):
     raise RuntimeError("Alignment failed, are the input files mismatched?")
   y, x, cluster_indices, quals, cum_quals = path.T
   
-  nondescription = ((quals == 0) | (quals > .3))
+  nondescription = (quals > 0)
   similarity_ratio_x = float(len(set(x[nondescription]))) / len(audio_desc_features_scaled)
   similarity_ratio_y = float(len(set(y[nondescription]))) / len(video_features_scaled)
   similarity_percent = 100 * max(similarity_ratio_x, similarity_ratio_y)
